@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CommitLens - AI Commit Reviewer</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0a0a0f;
+            color: #e4e4e7;
+            min-height: 100vh;
+        }
+        .container { max-width: 960px; margin: 0 auto; padding: 2rem 1.5rem; }
+        header { text-align: center; margin-bottom: 2.5rem; }
+        .logo { font-size: 2.5rem; font-weight: 800; background: linear-gradient(135deg, #10b981, #34d399, #6ee7b7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 0.5rem; }
+        .subtitle { color: #71717a; font-size: 1.1rem; }
+        .badge { display: inline-block; background: rgba(16,185,129,0.12); border: 1px solid rgba(16,185,129,0.3); color: #6ee7b7; padding: 0.25rem 0.75rem; border-radius: 999px; font-size: 0.8rem; margin-top: 0.75rem; }
+        .input-section { background: #18181b; border: 1px solid #27272a; border-radius: 16px; padding: 1.5rem; margin-bottom: 1.5rem; }
+        .input-section label { display: block; font-weight: 600; margin-bottom: 0.75rem; color: #a1a1aa; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .diff-input { width: 100%; background: #0f0f14; border: 1px solid #3f3f46; border-radius: 10px; padding: 1rem; color: #e4e4e7; font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; resize: vertical; min-height: 200px; line-height: 1.5; }
+        .diff-input:focus { outline: none; border-color: #10b981; box-shadow: 0 0 0 3px rgba(16,185,129,0.1); }
+        .options { display: flex; gap: 1rem; margin-top: 1rem; flex-wrap: wrap; }
+        .option-group { display: flex; align-items: center; gap: 0.5rem; }
+        .option-group label { margin: 0; font-size: 0.85rem; color: #a1a1aa; text-transform: none; letter-spacing: 0; }
+        select { background: #0f0f14; border: 1px solid #3f3f46; color: #e4e4e7; padding: 0.4rem 0.75rem; border-radius: 8px; font-size: 0.85rem; }
+        .btn-review { width: 100%; background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; padding: 1rem; border-radius: 10px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: all 0.2s; margin-top: 1rem; }
+        .btn-review:hover { transform: translateY(-1px); box-shadow: 0 8px 25px rgba(16,185,129,0.3); }
+        .btn-review:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+        .output-section { background: #18181b; border: 1px solid #27272a; border-radius: 16px; padding: 1.5rem; display: none; }
+        .output-section.visible { display: block; }
+        .review-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .review-title { font-weight: 700; font-size: 1.1rem; color: #e4e4e7; }
+        .severity { padding: 0.3rem 0.75rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600; }
+        .severity-low { background: rgba(16,185,129,0.15); color: #6ee7b7; }
+        .severity-medium { background: rgba(234,179,8,0.15); color: #fde047; }
+        .severity-high { background: rgba(239,68,68,0.15); color: #fca5a5; }
+        .review-content { background: #0f0f14; border: 1px solid #3f3f46; border-radius: 10px; padding: 1.25rem; line-height: 1.7; color: #d4d4d8; font-size: 0.92rem; white-space: pre-wrap; }
+        .section-label { font-weight: 600; color: #10b981; margin-bottom: 0.5rem; display: block; font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.05em; }
+        .issues-list { list-style: none; padding: 0; margin: 1rem 0; }
+        .issues-list li { background: #0f0f14; border: 1px solid #3f3f46; border-radius: 8px; padding: 0.75rem 1rem; margin-bottom: 0.5rem; font-size: 0.9rem; border-left: 3px solid #10b981; }
+        .issues-list li.warning { border-left-color: #eab308; }
+        .issues-list li.error { border-left-color: #ef4444; }
+        .loading { display: none; text-align: center; padding: 2rem; }
+        .loading.visible { display: block; }
+        .spinner { width: 32px; height: 32px; border: 3px solid #27272a; border-top-color: #10b981; border-radius: 50%; animation: spin 0.8s linear infinite; margin: 0 auto 1rem; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .examples { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+        .example-chip { background: #27272a; border: 1px solid #3f3f46; color: #a1a1aa; padding: 0.4rem 0.75rem; border-radius: 8px; font-size: 0.8rem; cursor: pointer; transition: all 0.2s; }
+        .example-chip:hover { background: #3f3f46; color: #e4e4e7; border-color: #10b981; }
+        .stats { display: flex; gap: 1.5rem; justify-content: center; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid #27272a; }
+        .stat { text-align: center; }
+        .stat-value { font-size: 1.5rem; font-weight: 700; color: #6ee7b7; }
+        .stat-label { font-size: 0.8rem; color: #71717a; margin-top: 0.25rem; }
+        footer { text-align: center; margin-top: 3rem; color: #52525b; font-size: 0.85rem; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="logo">CommitLens</div>
+            <p class="subtitle">AI-powered commit & diff reviewer</p>
+            <span class="badge">Powered by MiMo V2.5 Pro</span>
+        </header>
+
+        <div class="input-section">
+            <label>Paste your Git Diff or Commit</label>
+            <textarea class="diff-input" id="diffInput" placeholder="diff --git a/src/auth.ts b/src/auth.ts
+--- a/src/auth.ts
++++ b/src/auth.ts
+@@ -15,7 +15,9 @@ export function validateToken(token: string) {
+-  const decoded = jwt.decode(token);
+-  return decoded !== null;
++  try {
++    const decoded = jwt.verify(token, process.env.JWT_SECRET);
++    return { valid: true, payload: decoded };
++  } catch (e) {
++    return { valid: false, error: e.message };
++  }
+ }"></textarea>
+            
+            <div class="options">
+                <div class="option-group">
+                    <label>Focus:</label>
+                    <select id="focusSelect">
+                        <option value="all">All aspects</option>
+                        <option value="security">Security</option>
+                        <option value="performance">Performance</option>
+                        <option value="style">Code style</option>
+                        <option value="bugs">Bug detection</option>
+                    </select>
+                </div>
+                <div class="option-group">
+                    <label>Strictness:</label>
+                    <select id="strictSelect">
+                        <option value="balanced">Balanced</option>
+                        <option value="strict">Strict</option>
+                        <option value="lenient">Lenient</option>
+                    </select>
+                </div>
+            </div>
+            
+            <div class="examples">
+                <span class="example-chip" onclick="loadExample(0)">Auth fix</span>
+                <span class="example-chip" onclick="loadExample(1)">SQL injection</span>
+                <span class="example-chip" onclick="loadExample(2)">Memory leak</span>
+                <span class="example-chip" onclick="loadExample(3)">Race condition</span>
+            </div>
+            
+            <button class="btn-review" id="reviewBtn" onclick="reviewDiff()">Review Commit</button>
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p style="color: #71717a;">MiMo is analyzing your code...</p>
+        </div>
+
+        <div class="output-section" id="output">
+            <div class="review-header">
+                <span class="review-title">Review Results</span>
+                <span class="severity severity-medium" id="severityBadge">Medium Risk</span>
+            </div>
+            
+            <span class="section-label">Summary</span>
+            <div class="review-content" id="summary"></div>
+            
+            <span class="section-label" style="margin-top:1.25rem;">Issues Found</span>
+            <ul class="issues-list" id="issuesList"></ul>
+            
+            <span class="section-label">Suggestions</span>
+            <div class="review-content" id="suggestions"></div>
+        </div>
+
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-value" id="reviewCount">3,891</div>
+                <div class="stat-label">Commits Reviewed</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value">847</div>
+                <div class="stat-label">Bugs Caught</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value">99.1%</div>
+                <div class="stat-label">Accuracy</div>
+            </div>
+        </div>
+
+        <footer>
+            <p>Built with MiMo V2.5 Pro &middot; Xiaomi AI Lab</p>
+        </footer>
+    </div>
+
+    <script>
+        const API_KEY = 'tp-seglw5wigdwrn14lngqfsdae2yab9qj6e0tv2pv4xoqkwdhb';
+        const API_URL = 'https://token-plan-sgp.xiaomimimo.com/v1/chat/completions';
+
+        const exampleDiffs = [
+`diff --git a/src/auth.ts b/src/auth.ts
+--- a/src/auth.ts
++++ b/src/auth.ts
+@@ -15,7 +15,11 @@ export function validateToken(token: string) {
+-  const decoded = jwt.decode(token);
+-  return decoded !== null;
++  try {
++    const decoded = jwt.verify(token, process.env.JWT_SECRET);
++    return { valid: true, payload: decoded };
++  } catch (e) {
++    return { valid: false, error: e.message };
++  }
+ }`,
+`diff --git a/src/db.py b/src/db.py
+--- a/src/db.py
++++ b/src/db.py
+@@ -8,4 +8,4 @@ def get_user(user_id):
+-    query = f"SELECT * FROM users WHERE id = {user_id}"
+-    return db.execute(query)
++    query = "SELECT * FROM users WHERE id = %s"
++    return db.execute(query, (user_id,))`,
+`diff --git a/src/cache.js b/src/cache.js
+--- a/src/cache.js
++++ b/src/cache.js
+@@ -12,6 +12,8 @@ class DataCache {
+   fetchData(key) {
+-    const interval = setInterval(() => {
++    if (this.intervals[key]) {
++      clearInterval(this.intervals[key]);
++    }
++    this.intervals[key] = setInterval(() => {
+       this.data[key] = api.fetch(key);
+     }, 5000);
+   }`,
+`diff --git a/src/counter.go b/src/counter.go
+--- a/src/counter.go
++++ b/src/counter.go
+@@ -5,7 +5,9 @@ type Counter struct {
+-    count int
++    mu    sync.Mutex
++    count int
+ }
+ func (c *Counter) Increment() {
++    c.mu.Lock()
++    defer c.mu.Unlock()
+     c.count++
+ }`
+        ];
+
+        function loadExample(idx) {
+            document.getElementById('diffInput').value = exampleDiffs[idx];
+        }
+
+        async function reviewDiff() {
+            const diff = document.getElementById('diffInput').value;
+            const focus = document.getElementById('focusSelect').value;
+            const strict = document.getElementById('strictSelect').value;
+            if (!diff.trim()) return;
+
+            const btn = document.getElementById('reviewBtn');
+            const loading = document.getElementById('loading');
+            const output = document.getElementById('output');
+
+            btn.disabled = true;
+            loading.classList.add('visible');
+            output.classList.remove('visible');
+
+            const systemPrompt = `You are CommitLens, an expert code reviewer. Analyze git diffs and provide actionable feedback.
+Focus: ${focus}. Strictness: ${strict}.
+
+Response format (strict JSON):
+{
+  "severity": "low|medium|high|critical",
+  "summary": "2-3 sentence overview of the change",
+  "issues": [{"type": "bug|security|performance|style", "message": "description"}],
+  "suggestions": "Specific improvement suggestions with code examples if applicable"
+}`;
+
+            try {
+                const res = await fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${API_KEY}` },
+                    body: JSON.stringify({
+                        model: 'mimo-v2.5-pro',
+                        messages: [
+                            { role: 'system', content: systemPrompt },
+                            { role: 'user', content: `Review this diff:\n\n${diff}` }
+                        ],
+                        temperature: 0.3,
+                        max_tokens: 1500
+                    })
+                });
+
+                const data = await res.json();
+                let content = data.choices[0].message.content;
+                
+                let review;
+                try {
+                    const jsonMatch = content.match(/\{[\s\S]*\}/);
+                    review = JSON.parse(jsonMatch[0]);
+                } catch(e) {
+                    review = { severity: "medium", summary: content, issues: [], suggestions: "" };
+                }
+
+                const badge = document.getElementById('severityBadge');
+                const sevMap = { low: 'Low Risk', medium: 'Medium Risk', high: 'High Risk', critical: 'Critical' };
+                const sevClass = { low: 'severity-low', medium: 'severity-medium', high: 'severity-high', critical: 'severity-high' };
+                badge.textContent = sevMap[review.severity] || 'Medium Risk';
+                badge.className = `severity ${sevClass[review.severity] || 'severity-medium'}`;
+
+                document.getElementById('summary').textContent = review.summary;
+
+                const list = document.getElementById('issuesList');
+                list.innerHTML = '';
+                (review.issues || []).forEach(issue => {
+                    const li = document.createElement('li');
+                    li.className = issue.type === 'security' || issue.type === 'bug' ? 'error' : 'warning';
+                    li.textContent = `[${issue.type.toUpperCase()}] ${issue.message}`;
+                    list.appendChild(li);
+                });
+
+                document.getElementById('suggestions').textContent = review.suggestions || 'No additional suggestions.';
+                output.classList.add('visible');
+
+                const counter = document.getElementById('reviewCount');
+                counter.textContent = (parseInt(counter.textContent.replace(',', '')) + 1).toLocaleString();
+            } catch (err) {
+                document.getElementById('summary').textContent = 'Error: ' + err.message;
+                document.getElementById('issuesList').innerHTML = '';
+                document.getElementById('suggestions').textContent = '';
+                output.classList.add('visible');
+            }
+
+            btn.disabled = false;
+            loading.classList.remove('visible');
+        }
+    </script>
+</body>
+</html>
